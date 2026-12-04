@@ -1,0 +1,12 @@
+{
+  "average_spread": 16,
+  "fill_count": 56,
+  "final_mid": -28843,
+  "informed_adverse_count": 0,
+  "informed_fill_count": 0,
+  "realized_vol": 126,
+  "scenario": "crash",
+  "seed": 42,
+  "state_hash": "a2bf548784a6cf70818088a822ee321584f1c71a048f219a2c4d221f2ff94fb4",
+  "trade_count": 56
+}

@@ -1,0 +1,12 @@
+{
+  "average_spread": 22,
+  "fill_count": 75,
+  "final_mid": 23757,
+  "informed_adverse_count": 0,
+  "informed_fill_count": 0,
+  "realized_vol": 12,
+  "scenario": "bull",
+  "seed": 42,
+  "state_hash": "f1471588be6fd276cc841e54bb9752140f0eb66099bcd71884e09dfec905c84b",
+  "trade_count": 75
+}

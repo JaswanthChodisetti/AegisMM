@@ -1,0 +1,12 @@
+{
+  "average_spread": 29,
+  "fill_count": 56,
+  "final_mid": 19757,
+  "informed_adverse_count": 0,
+  "informed_fill_count": 0,
+  "realized_vol": 10,
+  "scenario": "thin_liquidity",
+  "seed": 42,
+  "state_hash": "1108bbd79d39eb1eb30b0675718e0ad114b4b97fcd3ad746d29eff54012ac7be",
+  "trade_count": 56
+}

@@ -1,9 +1,24 @@
-"""Exchange layer.
+"""Exchange layer: the T1 deterministic exchange simulator.
 
-The concrete exchange simulator is implemented in T1. Until then this
-package is intentionally empty: the simulator will implement
-:class:`aegismm.core.protocols.Exchange` and remain fully independent
-of the tournament adapter.
+Implements :class:`aegismm.core.protocols.Exchange` concretely and stays
+fully independent of the tournament adapter (see
+``docs/T1_NOTES.md`` for the interface digest and conventions).
 """
 
-__all__: list[str] = []
+from aegismm.exchange.book import OrderBook, RestingOrder
+from aegismm.exchange.engine import EngineError, ExchangeEngine
+from aegismm.exchange.event_log import EventLog, canonical_json, replay, state_hash
+from aegismm.exchange.fees import FeeConfig, compute_fee
+
+__all__ = [
+    "EngineError",
+    "EventLog",
+    "ExchangeEngine",
+    "FeeConfig",
+    "OrderBook",
+    "RestingOrder",
+    "canonical_json",
+    "compute_fee",
+    "replay",
+    "state_hash",
+]

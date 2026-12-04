@@ -24,6 +24,7 @@ __all__ = [
     "Side",
     "OrderType",
     "OrderState",
+    "TimeInForce",
     "Order",
     "Fill",
     "Quote",
@@ -67,6 +68,24 @@ class OrderState(StrEnum):
     FILLED = "filled"
     CANCELED = "canceled"
     REJECTED = "rejected"
+
+
+class TimeInForce(StrEnum):
+    """Time-in-force for resting orders.
+
+    Added in T1 (backward-compatible optional field on :class:`Order`).
+    ``None`` (the default) means: GTC for LIMIT orders, IOC semantics for
+    MARKET orders (an aggressive market order never rests). See
+    docs/T1_NOTES.md, section 7.
+
+    * ``GTC``: rest until fully filled, explicitly canceled, or rejected.
+    * ``IOC``: execute what can execute immediately, cancel the rest.
+    * ``FOK``: either execute the full quantity immediately or reject.
+    """
+
+    GTC = "gtc"
+    IOC = "ioc"
+    FOK = "fok"
 
 
 # ---------------------------------------------------------------------------
@@ -123,6 +142,7 @@ class Order:
     created_at: int
     state: OrderState = OrderState.NEW
     filled_quantity: int = 0
+    time_in_force: TimeInForce | None = None
 
     def __post_init__(self) -> None:
         _require_str(self.client_order_id, "client_order_id")
@@ -145,6 +165,11 @@ class Order:
             raise ValueError(
                 f"filled_quantity must be in [0, quantity], "
                 f"got {self.filled_quantity} for quantity {self.quantity}"
+            )
+        if self.time_in_force is not None and not isinstance(self.time_in_force, TimeInForce):
+            raise TypeError(
+                "time_in_force must be a TimeInForce or None, "
+                f"got {type(self.time_in_force).__name__}"
             )
         if self.order_type is OrderType.LIMIT:
             _require_nonneg_int(self.price_ticks, "price_ticks")

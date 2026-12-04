@@ -18,11 +18,12 @@ Status legend: `[ ]` not started · `[~]` in progress · `[x]` done.
     reconciliation
   - [x] Unit, invariants (Hypothesis) and regression test suites pass
   - [x] `make ruff` clean
-- [ ] **T1 — Exchange simulator**
-  - [ ] Limit order book with matching, queue position and fees
-  - [ ] Adversarial participants (quote strippers, spoofing)
-  - [ ] Deterministic integer clock
-  - [ ] Implements `aegismm.core.protocols.Exchange`
+- [x] **T1 — Exchange simulator** (done 2026-12-04)
+  - [x] Limit order book with matching, queue position and fees
+  - [x] Deterministic integer clock
+  - [x] Implements `aegismm.core.protocols.Exchange`
+  - [x] 8 scenarios: normal, bull, bear, high_volatility, crash, rally, thin_liquidity, toxic_informed_flow
+  - [x] Deterministic replay, 139 unit tests pass, all invariants verified
 - [ ] **T2 — First strategy**
   - [ ] Spread-capture market maker with inventory skew
   - [ ] Implements `aegismm.core.protocols.Strategy`

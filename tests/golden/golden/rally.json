@@ -1,0 +1,12 @@
+{
+  "average_spread": 27,
+  "fill_count": 76,
+  "final_mid": 68357,
+  "informed_adverse_count": 0,
+  "informed_fill_count": 0,
+  "realized_vol": 125,
+  "scenario": "rally",
+  "seed": 42,
+  "state_hash": "84fb33d368227109aa7de3fbd7664d2596ff01f52fb2b056ce72213e480b87e8",
+  "trade_count": 76
+}
