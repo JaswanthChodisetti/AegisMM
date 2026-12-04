@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# Virtual environments
+.venv/
+
+# Test / tooling caches
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+# Generated outputs
+results/*
+reports/*
+!results/.gitkeep
+!reports/.gitkeep
+
+# Local config / state
+*.local.toml
+.DS_Store
