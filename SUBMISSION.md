@@ -1,174 +1,94 @@
-# Problem 3 – Automated Market-Making Agent
+# Problem 3 – Adversarial Market-Making Agent (AegisMM)
 
-## Candidate Information
-- **Candidate Name:** Jaswanth Chodisetti
-- **Institution & Roll Identifier:** Individual Contributor
-- **GitHub Repository Link:** https://github.com/JaswanthChodisetti/aegismm.git
-- **Target Commit Hash:** fafb01c49c7eafa0967dac06a084b59c99d46781
-
----
+**Candidate Name:** Jaswanth Chodisetti
+**Institution & Roll Identifier:**  VIT-AP UNIVERSITY | 23BCE7065
+**GitHub Repository Link:** https://github.com/JaswanthChodisetti/AegisMM
+**Target Commit Hash:** fafb01c49c7eafa0967dac06a084b59c99d46781
 
 ## 1. Problem Definition
 
-The Yubi Market-Making Challenge requires an automated market-making agent capable of providing continuous liquidity across volatile market conditions while managing inventory risk and surviving adverse selection scenarios. The agent must operate deterministically in a simulated limit order book environment with integer-only arithmetic.
-
-Key requirements:
-- Price-time priority matching engine
-- Pre-trade risk management
-- Inventory-aware quoting strategies
-- Fee/rebate accounting
-- Deterministic execution for verification
-
----
+Build an automated market maker that quotes continuously in a simulated limit order book, controls inventory and loss, and stays robust in volatile, trending and informed-flow regimes, using integer ticks and seeded replay.
 
 ## 2. Solution Approach with Use Case
 
-**Use Case:** A market maker operating in a volatile equity market during a black-swan event.
+Use case: quoting one symbol (SIM-1) through a crash.
 
-**Solution Architecture:**
+1. A scenario and seed define a deterministic event stream.
+2. The strategy sees a book snapshot and returns quote/cancel decisions.
+3. The risk engine validates every order (position, size, exposure).
+4. The exchange matches by price-time priority; fills update the FIFO ledger and reach the strategy.
+5. A kill switch stops new quoting once PnL ≤ −500,000 ticks (5% of starting cash), for both strategies.
 
-The system implements a two-tier strategy:
-1. **FixedSpreadStrategy (Baseline):** Posts symmetric quotes at `mid ± spread/2`, capturing trend momentum in bull/rally scenarios.
-2. **AdaptiveStrategy (Primary):** Inventory-skewed quotes with volatility-adjusted spreads, providing 75% loss reduction in crash scenarios.
-
-```
-Market Data → Strategy → RiskEngine → Exchange Engine → Ledger → P&L
-```
-
-The RiskEngine enforces position limits, order size caps, and gross exposure limits before any order reaches the exchange.
-
----
+Trade-offs: Fixed is simple and captures trends but carries unhedged inventory. Adaptive skews quotes by inventory and widens spreads with volatility, cutting downside losses but giving up trend profit. Integer ticks give exact reproducibility but no sub-tick pricing.
 
 ## 3. User Interface Design
 
-The application is a **CLI/headless agent** with no interactive UI. Entry points:
-
-```bash
-# One-command run (demo backtest: Fixed vs Adaptive, single scenario)
-python scripts/demo.py
-
-# Run experiments
-python scripts/run_experiments.py
-
-# Programmatic interface: run all 8 scenarios and return a metrics dict
-# (no printed output; use scripts/demo.py for a readable summary)
-python -c "from aegismm.backtest.runner import compare_strategies; compare_strategies()"
-```
-
-The agent outputs structured JSON and CSV metrics to `docs/experiments/`.
-
----
+CLI only: `make run` builds the Docker image and prints a Fixed-vs-Adaptive table; benchmarks write JSON/CSV.
 
 ## 4. System Architecture & Technical Approach
 
-**Components:**
-- **T0 (Core Types):** Immutable `Order`, `Fill`, `MarketState` value objects with strict validation
-- **T1 (Exchange Engine):** Price-time priority LOB with STP, fee/rebate schedule, event logging
-- **T2 (Risk Engine):** Pre-trade validation with position/exposure limits and kill switch
-- **T3 (Strategies):** FixedSpread and AdaptiveStrategy with inventory-aware quoting
-- **T4 (Backtest Runner):** Deterministic simulation across 8 scenarios × 5 seeds × 3 fee modes
+Tiers: T0 types, order state machine, FIFO ledger; T1 limit order book (price-time priority, fees, self-trade prevention); T2 pre-trade risk and kill switch; T3 strategies; T4 backtest harness.
 
-**Key Design Principles:**
-- Integer-only arithmetic (no floating-point)
-- Deterministic execution (seeded RNG)
-- FIFO lot accounting with conservation invariants
-- Defensive programming (spread clamping, mid-price clamping)
+Adaptive shifts its reference price against inventory and scales spread with volatility. Runtime is standard-library only; dev tools and the Docker base image are pinned.
 
----
+Not implemented: microprice, Avellaneda–Stoikov reservation price, order-flow imbalance, jump guard, cooldown. No adverse-selection defence is claimed.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-**Verified Invariants:**
-1. Cash conservation: Σ(Cash) = Σ(Starting Cash) - Fees
-2. Position conservation: Σ(Net Position) = 0 across participants
-3. No crossed quotes: `bid < ask` always enforced
-4. No overfills: `filled ≤ order_quantity`
-5. Deterministic hashes: Identical seeds produce identical `state_hash()`
+Invariants (233 tests, including Hypothesis property tests):
+- Cash conserved (starting cash − fees); net position sums to zero.
+- Resting orders never cross; fills never exceed order quantity.
+- Same seed ⇒ same state hash.
+- Ledger ignores duplicate fill IDs.
+- Strategy inventory equals ledger inventory (regression test, first 10 fills).
+- Kill switch is sticky once latched.
 
-**Edge Cases Handled:**
-- Empty order books → `spread_ticks=0` sentinel (validated)
-- Negative mid-price → clamped to 0 for P&L calculation
-- Crossed books → strategy returns empty order list
-- Missing market data → early return in strategy
+Concurrency: single-threaded loop.
 
-**Concurrency:** Single-threaded deterministic execution; no race conditions.
+Edge cases tested: empty, one-sided and crossed books; negative mid; missing data; forced-loss run latches; normal run does not.
 
----
+## 6. Empirical Benchmarks
 
-## 6. Empirical Benchmarks & Performance Metrics
+Environment: Python 3.13.5 container, 8 scenarios, [FEE MODE], starting cash 10,000,000, kill-switch limit 500,000.
 
-**Verified Results (Seed 42, No-Fees):**
+Seed 42, net PnL (ticks):
 
-| Scenario | Fixed P&L | Adaptive P&L | Adaptive Winner |
-|---------|----------|--------------|-----------------|
-| crash | -1,478,405 | -364,500 | ✅ 75.3% loss reduction |
-| bear | -312,387 | -63,377 | ✅ |
-| high_volatility | -192,202 | -44,822 | ✅ |
-| normal | -16,387 | -2,771 | ✅ |
-| thin_liquidity | -3,155 | -705 | ✅ |
-| toxic_informed_flow | -54,258 | -8,908 | ✅ |
-| **Totals** | - | - | **6/8 scenarios** |
+| Scenario | Fixed | Adaptive |
+|---|---:|---:|
+| normal | -16,387 | -6,292 |
+| bull | 279,613 | 35,007 |
+| bear | -312,387 | -43,108 |
+| high_volatility | -192,202 | -11,499 |
+| crash | -1,218,496 (latched, tick 269) | -272,690 |
+| rally | 3,580,013 | 690,235 |
+| thin_liquidity | -3,155 | -1,330 |
+| toxic_informed_flow | -54,258 | -15,477 |
 
-**Multi-Seed Aggregate (5 seeds):** Adaptive wins 6/8 scenarios.
+10 seeds, PnL mean ± std (ticks):
 
-**10-Seed Benchmark (Adaptive, Mean ± Std):**
+| Scenario | Fixed | Adaptive |
+|---|---:|---:|
+| normal | [FILL] | 1,144 ± 7,930 |
+| bull | [FILL] | 33,162 ± 35,176 |
+| bear | [FILL] | -20,052 ± 30,429 |
+| high_volatility | [FILL] | -10,854 ± 36,866 |
+| crash | [FILL] | -157,223 ± 149,656 |
+| rally | [FILL] | 552,789 ± 766,846 |
+| thin_liquidity | [FILL] | 679 ± 2,650 |
+| toxic_informed_flow | [FILL] | -13,417 ± 8,161 |
 
-| Scenario | PnL Mean | PnL Std | Sharpe Mean | Sharpe Std | MaxDD Mean | MaxDD Std | FillRate Mean | FillRate Std |
-|---------|----------|---------|-------------|------------|------------|-----------|---------------|--------------|
-| normal | 263 | 5,758 | 0.0655 | 0.0757 | 2,953 | 3,844 | 0.188 | 0.106 |
-| bull | 22,492 | 36,529 | 0.0470 | 0.0980 | 7,422 | 7,858 | 0.219 | 0.285 |
-| bear | 38,827 | 39,192 | 0.0851 | 0.0691 | 4,653 | 9,442 | 0.194 | 0.130 |
-| high_volatility | 21,340 | 45,298 | 0.0184 | 0.0566 | 33,513 | 36,315 | 0.151 | 0.093 |
-| crash | 85,022 | 246,114 | 0.0730 | 0.0605 | 43,887 | 126,576 | 0.188 | 0.106 |
-| rally | -208,717 | 600,616 | -0.0202 | 0.1152 | 312,566 | 451,665 | 0.188 | 0.106 |
-| thin_liquidity | 1,230 | 2,120 | 0.0381 | 0.0789 | 2,304 | 2,321 | 0.660 | 0.274 |
-| toxic_informed_flow | 1,192 | 3,328 | 0.0143 | 0.0560 | 3,158 | 3,691 | 0.121 | 0.069 |
-
-**Test Results:** 232 tests pass, all golden fixtures unchanged, ruff clean.
-
----
+On seed 42 Adaptive loses less than Fixed in 6 of 8 scenarios (the downside ones) and earns far less in bull and rally. In crash its loss is about 78% smaller. It still loses money in 6 of 8 scenarios. Several 10-seed means lie within one std of zero; conclusions are indicative.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-**Strengths of AdaptiveStrategy:**
-- 75% loss reduction in crash scenarios
-- Superior downside protection in volatile markets
-- Better adverse selection handling
+Trade-offs: exactness and determinism (integers, single thread) over throughput; simplicity over predictive edge. The kill switch halts quoting but does not flatten inventory, so Fixed's crash loss exceeded the 500,000 limit.
 
-**Trade-offs:**
-- Sacrifices trend-following profits in bull/rally markets (-79% lower P&L)
-- Higher volatility in trending regimes
-
-**Known Limitations:**
-- Single symbol (SIM-1)
-- No latency modeling
-- Tournament protocol not yet provided by organizers
-
-**Scalability Limits:**
-- Multi-asset would require cross-asset position aggregation
-- Real-time latency would need event-scheduling
-
----
+Bottlenecks at 10×: the Python per-order book and single-threaded loop make runtime grow linearly with seeds × scenarios; one symbol; no latency model; tournament protocol unvalidated. Remediation: process pool across seeds, Rust/C++ matching core, per-symbol sharding, flatten-on-latch, simulated latency, and an adapter once the protocol is published.
 
 ## 8. AI Assistance Audit Log
 
-**AI Tools Used:**
-1. **Claude Code:** Core implementation, test development, bug diagnosis
-2. **Hypothesis:** Property-based testing for invariants
+Tools: Claude (chat) for planning; Claude Code for implementation.
 
-**Verified Example:**
-- AI initially proposed `spread_ticks=-1` for empty-book sentinel in `market_state_from_book()`
-- `MarketState.__post_init__` validation requires non-negative spread
-- Test suite demonstrated `ValueError` for negative spread
-- Fix: Changed to `spread_ticks=0` (valid sentinel value)
-- Verification: All 232 tests pass, golden fixtures unchanged
+Flaw 1: the AI-built AdaptiveStrategy never received fill callbacks, so inventory stayed 0 and the toxicity counter never updated. An instrumented audit exposed it. Fix: deliver each fill once, de-duplicate by fill ID, add regression tests.
 
-**Human Review:** Final code review and verification of all metrics against source files.
-
----
-
-## OUTSTANDING ITEMS
-
-- [ ] Official Problem Title (search repo for official title)
-- [ ] Tournament Protocol Specification (not yet provided by organizers)
-- [ ] Reviewer access to repository (public vs private)
+Flaw 2: Claude Code set the max-loss default to 1 tick, latching within 13 ticks in all 8 scenarios and invalidating Adaptive's results. A latch table with the limit enabled and disabled exposed it; I replaced it with a 500,000-tick limit for both strategies.
