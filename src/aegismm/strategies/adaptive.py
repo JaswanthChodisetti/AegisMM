@@ -164,7 +164,12 @@ class AdaptiveStrategy:
         self._seq = 0
         self._resting: dict[str, str] = {}  # client_order_id -> side
         self._mid_history: deque[int] = deque(maxlen=config.vol_window)
-        self._toxicity_count = 0  # Count of adverse fills
+        self._toxicity_count = 0  # Count of adverse markout resolutions
+
+    @property
+    def toxicity_count(self) -> int:
+        """Number of adverse (negative) markout resolutions applied so far."""
+        return self._toxicity_count
 
     def _next_oid(self) -> str:
         oid = f"a{self._seq}"
@@ -365,3 +370,15 @@ class AdaptiveStrategy:
             return []
         self._ledger.apply_fill(fill)
         return []
+
+    def on_markout(self, value: int) -> None:
+        """Apply a resolved maker-fill markout value to the toxicity state.
+
+        ``value`` is ``side_sign * (mid[t+h] - fill_price)`` in ticks.
+        A negative value is an adverse (toxic) outcome: the counter is
+        bumped by 1, which shrinks quote sizes on the next ``on_book``
+        via ``_quote_size``. Non-negative outcomes leave the counter
+        unchanged (it is a count of adverse events, not a decayed score).
+        """
+        if value < 0:
+            self._toxicity_count += 1

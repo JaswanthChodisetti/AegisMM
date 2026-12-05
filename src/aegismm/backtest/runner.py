@@ -20,6 +20,7 @@ import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from aegismm.backtest.markout import MarkoutTracker
 from aegismm.core.protocols import Cancel as CancelType
 from aegismm.core.types import (
     Order,
@@ -56,6 +57,11 @@ class BacktestConfig:
     # rest of the run once engine PnL drops to or below -max_loss_limit_ticks.
     # 0 = disabled (default; keeps prior behaviour byte-identical).
     max_loss_limit_ticks: int = 0
+    # Maker-fill markouts (adaptive only): when True, every maker fill is
+    # revalued at the mid of tick t+h (h in 1/5/20) and negative
+    # resolutions feed the strategy toxicity counter.
+    # False = disabled (default; keeps prior behaviour byte-identical).
+    use_markout: bool = False
 
 
 @dataclass
@@ -93,6 +99,8 @@ class BacktestMetrics:
     # Kill switch (adaptive with max_loss_limit_ticks > 0)
     kill_switch_latched: bool = False
     kill_switch_at_tick: int = -1
+    # Toxicity (adaptive with use_markout=True): adverse h=5 markout count
+    toxicity_count: int = 0
 
     def summary(self) -> dict:
         """Return metrics as a plain dict for serialization."""
@@ -115,6 +123,7 @@ class BacktestMetrics:
             "realized_volatility": self.realized_volatility,
             "kill_switch_latched": self.kill_switch_latched,
             "kill_switch_at_tick": self.kill_switch_at_tick,
+            "toxicity_count": self.toxicity_count,
         }
 
 
@@ -219,10 +228,24 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
     kill_latched = False
     kill_latch_tick = -1
 
+    # Markout tracking (adaptive only, when enabled): every maker fill is
+    # scheduled for resolution at horizons 1/5/20 ticks. Negative h=5
+    # resolutions bump the strategy's toxicity counter (Phase 1.4 wiring).
+    markout = None
+    if config.strategy_type == "adaptive" and config.use_markout:
+        markout = MarkoutTracker(scenario.duration)
+
     for tick in range(scenario.duration):
         move = move_at(tick)
         mid += move
         mid_history.append(mid)
+
+        # Resolve any maker-fill markouts due at this tick (event order:
+        # after the mid move, before this tick's new fills are recorded).
+        if markout is not None:
+            for h, value in markout.on_tick(tick, mid):
+                if h == 5:
+                    strategy.on_markout(value)
 
         # Sticky max-loss kill switch: when engine PnL (realized + unrealized
         # at the current mid) drops to or below -max_loss_limit_ticks, cancel
@@ -317,6 +340,8 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
             new_maker_fills = engine.maker_fills[maker_fill_cursor:]
             for mf in new_maker_fills:
                 strategy.on_fill(mf)
+                if markout is not None:
+                    markout.record_fill(mf, tick)
             maker_fill_cursor = len(engine.maker_fills)
 
             # Quote refresh (from T1 simulator); suppressed once the kill
@@ -412,6 +437,7 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
         realized_volatility=realized_vol,
         kill_switch_latched=kill_latched,
         kill_switch_at_tick=kill_latch_tick,
+        toxicity_count=getattr(strategy, "toxicity_count", 0),
     )
 
 
