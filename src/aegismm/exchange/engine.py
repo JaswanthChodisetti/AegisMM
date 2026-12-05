@@ -118,7 +118,8 @@ class ExchangeEngine:
         self._clock = 0
         self._fill_seq = 0
         self._orders: dict[str, Order] = {}
-        self._fills: list[Fill] = []
+        self._fills: list[Fill] = []        # taker-side fills (public record)
+        self._maker_fills: list[Fill] = []  # maker-side fills (read-only, not in state_view)
         self._trades: list[Trade] = []
         self.log = EventLog()
 
@@ -223,6 +224,11 @@ class ExchangeEngine:
     def trades(self) -> tuple[Trade, ...]:
         """Tape events, in execution order."""
         return tuple(self._trades)
+
+    @property
+    def maker_fills(self) -> tuple[Fill, ...]:
+        """Maker-side fill records, in execution order. Read-only; not in state_view."""
+        return tuple(self._maker_fills)
 
     @property
     def fees_collected(self) -> int:
@@ -513,6 +519,7 @@ class ExchangeEngine:
         book.last_price = price
         book.volume += qty
         self._fills.append(taker_fill)
+        self._maker_fills.append(maker_fill)
         self._trades.append(Trade(f"t{seq}", taker.symbol, taker.side, price, qty, ts))
 
     def _cancel_entry(self, entry: RestingOrder, reason: str, ts: int) -> None:

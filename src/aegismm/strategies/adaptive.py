@@ -344,10 +344,24 @@ class AdaptiveStrategy:
         return decisions
 
     def on_fill(self, fill: Fill) -> list[Order | Cancel]:
-        """Adjust quotes based on fill information (toxicity proxy)."""
-        # This is a simple toxicity proxy: we track whether fills are
-        # moving the mid price against us.
+        """Account for a maker-side fill in the strategy's ledger.
 
-        # For now, just return empty - more sophisticated toxicity
-        # detection would compare fill prices to recent mid prices
+        The backtest runner delivers every engine maker fill exactly once
+        (monotonic cursor over ``engine.maker_fills``), in engine
+        execution order. Applying the fill keeps this strategy's internal
+        FIFO ledger in sync with the engine's authoritative ledger, so
+        inventory skew in ``on_book`` reacts to real fills. The duplicate
+        guard below (``FIFOLedger.seen_fill_ids``) makes a re-delivery of
+        the same ``fill_id`` a no-op; any other
+        :class:`~aegismm.core.ledger.LedgerError` (cash constraint,
+        reconciliation failure) is deliberately **not** swallowed — a
+        real accounting mismatch must surface, with the engine ledger
+        remaining the authoritative record.
+
+        No decisions are returned; quote adjustment happens on the next
+        ``on_book`` via the updated position.
+        """
+        if fill.fill_id in self._ledger.book.seen_fill_ids:
+            return []
+        self._ledger.apply_fill(fill)
         return []

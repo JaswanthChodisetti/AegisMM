@@ -52,6 +52,10 @@ class BacktestConfig:
     fees: FeeConfig | None = None
     starting_cash: int = 10_000_000
     strategy_type: str = "fixed"  # "fixed" or "adaptive"
+    # Max-loss kill switch (adaptive only): when > 0, trading stops for the
+    # rest of the run once engine PnL drops to or below -max_loss_limit_ticks.
+    # 0 = disabled (default; keeps prior behaviour byte-identical).
+    max_loss_limit_ticks: int = 0
 
 
 @dataclass
@@ -86,6 +90,10 @@ class BacktestMetrics:
     avg_spread_ticks: int = 0
     realized_volatility: int = 0
 
+    # Kill switch (adaptive with max_loss_limit_ticks > 0)
+    kill_switch_latched: bool = False
+    kill_switch_at_tick: int = -1
+
     def summary(self) -> dict:
         """Return metrics as a plain dict for serialization."""
         return {
@@ -105,6 +113,8 @@ class BacktestMetrics:
             "adverse_fills": self.adverse_fills,
             "avg_spread_ticks": self.avg_spread_ticks,
             "realized_volatility": self.realized_volatility,
+            "kill_switch_latched": self.kill_switch_latched,
+            "kill_switch_at_tick": self.kill_switch_at_tick,
         }
 
 
@@ -202,10 +212,36 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
     informed_fills = 0
     adverse_fills = 0
 
+    # Maker-fill cursor for exactly-once delivery to strategy ledger
+    maker_fill_cursor = 0
+
+    # Sticky max-loss kill switch (adaptive, when limit enabled)
+    kill_latched = False
+    kill_latch_tick = -1
+
     for tick in range(scenario.duration):
         move = move_at(tick)
         mid += move
         mid_history.append(mid)
+
+        # Sticky max-loss kill switch: when engine PnL (realized + unrealized
+        # at the current mid) drops to or below -max_loss_limit_ticks, cancel
+        # every resting MM order and stop all further quoting. The engine
+        # stays live: flow keeps arriving, metrics keep accruing. Adaptive
+        # only; a limit of 0 (default) disables it entirely.
+        if (
+            not kill_latched
+            and config.strategy_type == "adaptive"
+            and config.max_loss_limit_ticks > 0
+        ):
+            led = engine.ledger(mm_id)
+            pnl_now = led.realized_pnl + led.unrealized_pnl(config.symbol, max(0, mid))
+            if pnl_now <= -config.max_loss_limit_ticks:
+                for oid in mm_resting:
+                    engine.cancel(oid)
+                mm_resting.clear()
+                kill_latched = True
+                kill_latch_tick = tick
 
         # Liquidity withdrawal at regime shift
         if (
@@ -221,8 +257,9 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
         # Get book snapshot for strategy
         snapshot = engine.book_snapshot(config.symbol)
 
-        # Ask strategy for decisions based on config
-        decisions = strategy.on_book(snapshot)
+        # Ask strategy for decisions based on config (suppressed after the
+        # kill switch; no new MM orders are ever submitted once latched)
+        decisions = [] if kill_latched else strategy.on_book(snapshot)
 
         # Execute decisions
         for decision in decisions:
@@ -272,8 +309,20 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
                     ):
                         adverse_fills += 1
 
-            # Quote refresh (from T1 simulator)
-            if _rate_fires(rng, scenario.quote_rate_bps):
+            # Deliver maker fills to the strategy ledger, exactly once each, in engine
+            # execution order (monotonic cursor). All maker fills in this
+            # runner belong to the MM participant: flow orders are IOC
+            # takers, so they never rest. Duplicate-delivery is guarded by
+            # FIFOLedger.seen_fill_ids.
+            new_maker_fills = engine.maker_fills[maker_fill_cursor:]
+            for mf in new_maker_fills:
+                strategy.on_fill(mf)
+            maker_fill_cursor = len(engine.maker_fills)
+
+            # Quote refresh (from T1 simulator); suppressed once the kill
+            # switch has latched — no new MM orders are posted for the rest of
+            # the run.
+            if not kill_latched and _rate_fires(rng, scenario.quote_rate_bps):
                 if mm_resting:
                     engine.cancel(mm_resting.pop(0))
                 for side, px_offset in (
@@ -361,6 +410,8 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
         adverse_fills=adverse_fills,
         avg_spread_ticks=avg_spread,
         realized_volatility=realized_vol,
+        kill_switch_latched=kill_latched,
+        kill_switch_at_tick=kill_latch_tick,
     )
 
 

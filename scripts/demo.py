@@ -21,6 +21,48 @@ from aegismm.backtest.runner import BacktestConfig, run_backtest
 from aegismm.exchange.fees import FeeConfig
 
 
+def _int_std(values: list[int]) -> int:
+    """Integer standard deviation (population), for seed-averaged metrics."""
+    if len(values) < 2:
+        return 0
+    mean = sum(values) // len(values)
+    var = sum((v - mean) ** 2 for v in values) // len(values)
+    return int(round(var ** 0.5))
+
+
+def run_benchmark(scenarios: list[str], seeds: list[int], fees: str) -> None:
+    """Reduced multi-seed benchmark: mean +/- std of key metrics per strategy."""
+    fee_map = {
+        "none": None,
+        "standard": FeeConfig(maker_rate_bps=-1, taker_rate_bps=5),
+        "high": FeeConfig(maker_rate_bps=0, taker_rate_bps=10),
+    }
+    print(f"\nAegisMM reduced benchmark: {len(scenarios)} x {len(seeds)} runs "
+          f"({', '.join(scenarios)}; seeds {seeds}; fees={fees})\n")
+    for scen in scenarios:
+        rows: dict[str, dict[str, list[int]]] = {}
+        for seed in seeds:
+            for strat in ("fixed", "adaptive"):
+                m = run_backtest(
+                    BacktestConfig(scenario_name=scen, seed=seed,
+                                   strategy_type=strat, fees=fee_map[fees])
+                )
+                rows.setdefault(strat, {}).setdefault("net_pnl", []).append(m.net_pnl_ticks)
+                rows[strat].setdefault("drawdown", []).append(m.max_drawdown_ticks)
+                rows[strat].setdefault("fills", []).append(m.fills)
+        print(f"--- {scen} ---")
+        for strat in ("fixed", "adaptive"):
+            data = rows[strat]
+            n = len(seeds)
+            pnl_mean = sum(data["net_pnl"]) // n
+            pnl_std = _int_std(data["net_pnl"])
+            dd_mean = sum(data["drawdown"]) // n
+            fill_mean = sum(data["fills"]) // n
+            print(f"  {strat:9s}  net P&L {pnl_mean:+,} +/- {pnl_std:,} | "
+                  f"maxDD {dd_mean:,} | avg fills {fill_mean}")
+        print()
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Quick backtest demo comparing Fixed vs Adaptive strategies"
@@ -43,7 +85,17 @@ def main():
         default="none",
         help="Fee configuration",
     )
+    parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Run the reduced multi-scenario, multi-seed benchmark "
+             "(default: normal + toxic_informed_flow, seeds 0/1/42)",
+    )
     args = parser.parse_args()
+
+    if args.benchmark:
+        run_benchmark(["normal", "toxic_informed_flow"], [0, 1, 42], args.fees)
+        return
 
     fee_map = {
         "none": None,

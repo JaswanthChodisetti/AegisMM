@@ -1,6 +1,6 @@
 # AegisMM — Adversarial Market-Making System
 
-**ONE-COMMAND RUN:** `python -c "from aegismm.backtest.runner import compare_strategies; compare_strategies()"` (≈0.7s warm, ≈30s cold first run after fresh install)
+**ONE-COMMAND RUN:** `python scripts/demo.py` (demo backtest: Fixed vs Adaptive, single scenario; programmatic interface: see Quick Evaluation)
 
 AegisMM is an inventory-aware, risk-gated quantitative market-making engine designed for execution under adverse selection and volatile market conditions.
 
@@ -61,7 +61,11 @@ pip install -e ".[dev]"
 ### Quick Evaluation
 
 ```bash
-# Run sample evaluation (comparing Fixed vs Adaptive strategies)
+# Run demo evaluation (comparing Fixed vs Adaptive strategies, one scenario)
+python scripts/demo.py
+
+# Programmatic interface: run all 8 scenarios and return a metrics dict
+# (no printed output; use scripts/demo.py for a readable summary)
 python -c "from aegismm.backtest.runner import compare_strategies; compare_strategies()"
 ```
 

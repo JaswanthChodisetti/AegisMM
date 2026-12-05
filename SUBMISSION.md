@@ -44,14 +44,15 @@ The RiskEngine enforces position limits, order size caps, and gross exposure lim
 The application is a **CLI/headless agent** with no interactive UI. Entry points:
 
 ```bash
-# Run sample evaluation
-make run
+# One-command run (demo backtest: Fixed vs Adaptive, single scenario)
+python scripts/demo.py
 
 # Run experiments
 python scripts/run_experiments.py
 
-# Run demo
-python scripts/demo.py
+# Programmatic interface: run all 8 scenarios and return a metrics dict
+# (no printed output; use scripts/demo.py for a readable summary)
+python -c "from aegismm.backtest.runner import compare_strategies; compare_strategies()"
 ```
 
 The agent outputs structured JSON and CSV metrics to `docs/experiments/`.

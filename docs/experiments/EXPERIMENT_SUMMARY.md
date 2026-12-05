@@ -31,18 +31,18 @@ volatility-adjusted) across:
    - Under Maker Rebate (-1 bps) / Taker Fee (5 bps), market makers
      earn net fee rebates, increasing total net P&L relative to gross.
 
-## Scenario Comparison Table (Seed 42, No Fees)
+## Scenario Results (Seed 42, No Fees; Adaptive Wins Across 5 Seeds)
 
-| Scenario | Fixed Net P&L | Adaptive Net P&L | Adaptive Wins | Key Insight |
-|----------|--------------:|-----------------:|--------------:|-------------|
-| normal | -16,387 | -2,771 | YES (3/5) | Adaptive reduces drawdown |
-| bull | 279,613 | 66,449 | NO | Fixed captures trend |
-| bear | -312,387 | -63,377 | YES (5/5) | Adaptive better risk management |
-| high_volatility | -192,202 | -44,822 | YES (4/5) | Adaptive better on volatile seeds |
-| crash | -1,478,405 | -364,500 | YES (5/5) | **75% loss reduction** |
-| rally | 3,580,013 | 1,250,661 | NO | Fixed captures upward momentum |
-| thin_liquidity | -3,155 | -705 | YES (3/5) | Mixed, Adaptive in illiquid markets |
-| toxic_informed_flow | -54,258 | -8,908 | YES (3/5) | Adaptive reduces adverse selection |
+| Scenario | Fixed Net P&L | Adaptive Net P&L | Fixed Max DD | Adaptive Max DD | Adaptive Wins |
+|----------|--------------:|-----------------:|-------------:|----------------:|--------------:|
+| normal | -16,387 | -2,771 | 20,868 | 6,486 | 3/5 |
+| bull | 279,613 | 66,449 | 1,628 | 116,643 | 0/5 |
+| bear | -312,387 | -63,377 | 314,722 | 97,819 | 5/5 |
+| high_volatility | -192,202 | -44,822 | 457,950 | 67,166 | 4/5 |
+| crash | -1,478,405 | -364,500 | 1,481,480 | 369,646 | 5/5 |
+| rally | 3,580,013 | 1,250,661 | 11,544 | 1,385,791 | 0/5 |
+| thin_liquidity | -3,155 | -705 | 5,076 | 564 | 3/5 |
+| toxic_informed_flow | -54,258 | -8,908 | 57,876 | 19,981 | 3/5 |
 
 ## Detailed Trade-off Analysis
 
