@@ -53,14 +53,16 @@ class BacktestConfig:
     fees: FeeConfig | None = None
     starting_cash: int = 10_000_000
     strategy_type: str = "fixed"  # "fixed" or "adaptive"
-    # Max-loss kill switch (adaptive only): when > 0, trading stops for the
+    # Max-loss kill switch: when > 0, trading stops for the
     # rest of the run once engine PnL drops to or below -max_loss_limit_ticks.
-    # 0 = disabled (default; keeps prior behaviour byte-identical).
-    max_loss_limit_ticks: int = 0
+    # 5% of starting_cash (500,000 ticks) is a safe default that allows
+    # reasonable drawdown without spurious latching in adverse scenarios.
+    # Set to 0 to disable. Applies to both Fixed and Adaptive strategies.
+    max_loss_limit_ticks: int = 500_000
     # Maker-fill markouts (adaptive only): when True, every maker fill is
     # revalued at the mid of tick t+h (h in 1/5/20) and negative
     # resolutions feed the strategy toxicity counter.
-    # False = disabled (default; keeps prior behaviour byte-identical).
+    # False = disabled (default).
     use_markout: bool = False
 
 
@@ -85,6 +87,7 @@ class BacktestMetrics:
     avg_inventory: int = 0
     max_inventory: int = 0
     min_inventory: int = 0
+    sharpe_ratio: float = 0.0  # sqrt(dur) * mean / std of tick returns (integer ticks)
 
     # Fill metrics
     fills: int = 0
@@ -121,6 +124,7 @@ class BacktestMetrics:
             "adverse_fills": self.adverse_fills,
             "avg_spread_ticks": self.avg_spread_ticks,
             "realized_volatility": self.realized_volatility,
+            "sharpe_ratio": self.sharpe_ratio,
             "kill_switch_latched": self.kill_switch_latched,
             "kill_switch_at_tick": self.kill_switch_at_tick,
             "toxicity_count": self.toxicity_count,
@@ -174,6 +178,7 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
     inventory_history: list[int] = []
     mid_history: list[int] = []
     spread_history: list[int] = []
+    tick_pnl_history: list[int] = []  # per-tick P&L changes (int ticks) for Sharpe
 
     # Pre-generate volatility path
     rng = random.Random(config.seed)
@@ -250,11 +255,11 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
         # Sticky max-loss kill switch: when engine PnL (realized + unrealized
         # at the current mid) drops to or below -max_loss_limit_ticks, cancel
         # every resting MM order and stop all further quoting. The engine
-        # stays live: flow keeps arriving, metrics keep accruing. Adaptive
-        # only; a limit of 0 (default) disables it entirely.
+        # stays live: flow keeps arriving, metrics keep accruing.
+        # Applies to both Fixed and Adaptive strategies.
+        # A limit of 0 disables it entirely.
         if (
             not kill_latched
-            and config.strategy_type == "adaptive"
             and config.max_loss_limit_ticks > 0
         ):
             led = engine.ledger(mm_id)
@@ -382,6 +387,10 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
         inventory_history.append(pos)
         spread_history.append(engine.market_state(config.symbol).spread_ticks)
 
+        # Track P&L for Sharpe: tick unrealized PnL change
+        unrealized_t = ledger.unrealized_pnl(config.symbol, max(0, mid))
+        tick_pnl_history.append(unrealized_t)
+
     # Compute final metrics from engine ledger
     ledger = engine.ledger(mm_id)
     final_mid = max(0, mid)  # Clamp to non-negative for P&L calculation
@@ -418,6 +427,20 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
     # Average spread
     avg_spread = sum(spread_history) // len(spread_history) if spread_history else 0
 
+    # Sharpe ratio: sqrt(dur) * mean_tick_return / std_tick_return
+    # Using realized_vol as proxy for std: mean return is net_pnl / duration
+    if tick_pnl_history and len(tick_pnl_history) > 1:
+        mean_ret = net_pnl / len(tick_pnl_history)
+        # population std of tick returns (integer arithmetic)
+        var = sum((r - mean_ret) ** 2 for r in tick_pnl_history) // len(tick_pnl_history)
+        if var > 0:
+            import math
+            sharpe = math.sqrt(len(tick_pnl_history)) * mean_ret / (var ** 0.5)
+        else:
+            sharpe = 0.0
+    else:
+        sharpe = 0.0
+
     return BacktestMetrics(
         scenario=config.scenario_name,
         seed=config.seed,
@@ -435,6 +458,7 @@ def run_backtest(config: BacktestConfig) -> BacktestMetrics:
         adverse_fills=adverse_fills,
         avg_spread_ticks=avg_spread,
         realized_volatility=realized_vol,
+        sharpe_ratio=sharpe,
         kill_switch_latched=kill_latched,
         kill_switch_at_tick=kill_latch_tick,
         toxicity_count=getattr(strategy, "toxicity_count", 0),

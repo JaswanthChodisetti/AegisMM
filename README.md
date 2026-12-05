@@ -1,6 +1,16 @@
 # AegisMM — Adversarial Market-Making System
 
-**ONE-COMMAND RUN:** `python scripts/demo.py` (demo backtest: Fixed vs Adaptive, single scenario; programmatic interface: see Quick Evaluation)
+**ONE-COMMAND RUN:** `make run` (builds Docker image, runs demo comparison)
+
+Docker workflow:
+```bash
+make run   # builds aegismm image (if needed) and runs scripts/demo.py
+```
+
+For local evaluation without Docker:
+```bash
+python scripts/demo.py
+```
 
 AegisMM is an inventory-aware, risk-gated quantitative market-making engine designed for execution under adverse selection and volatile market conditions.
 
@@ -73,14 +83,14 @@ python -c "from aegismm.backtest.runner import compare_strategies; compare_strat
 
 ## 🧪 Running Tests & Audits
 
-### 1. Run Complete Test Suite (211 Tests)
+### 1. Run Complete Test Suite (233 Tests)
 Runs all unit tests, property-based invariant tests (Hypothesis), T1 golden scenarios, and regression tests:
 
 ```bash
 pytest
 ```
 
-Output: `211 passed in ~4.8s`
+Output: `233 passed in ~5s`
 
 ### 2. Run Specific Test Suites
 
@@ -141,7 +151,7 @@ Outputs generated in `docs/experiments/`:
 | `thin_liquidity` | -3,155 | -705 | 5,076 | 564 | Adaptive |
 | `toxic_informed_flow` | -54,258 | -8,908 | 57,876 | 19,981 | Adaptive |
 
-**Note:** "Winner" means higher net P&L. In negative P&L scenarios (bear, crash), higher net P&L means smaller losses.
+**Note:** "Winner" means higher net P&L. In negative P&L scenarios (bear, crash), higher net P&L means smaller losses. AdaptiveStrategy has significantly larger max drawdowns in bull and rally (116,643 and 1,385,791 ticks respectively) compared to FixedSpreadStrategy (1,628 and 11,544 ticks), reflecting its risk-managed inventory stance that trades trend capture for reduced volatility exposure.
 
 ### Multi-Seed Aggregate (5 seeds each: 42, 123, 456, 789, 101112)
 

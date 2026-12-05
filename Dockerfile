@@ -19,6 +19,9 @@ COPY tests/ ./tests/
 COPY scripts/ ./scripts/
 COPY docs/ ./docs/
 
+# Ensure proper ownership for non-root user
+RUN chown -R aegismm:aegismm /aegismm
+
 # Switch to non-root user
 USER aegismm
 

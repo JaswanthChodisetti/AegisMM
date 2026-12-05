@@ -303,3 +303,134 @@ class TestInventorySynchronization:
         assert self.strategy_ledger.realized_pnl == 100
         # Position is flat
         assert self.strategy_ledger.position(TEST_SYMBOL).net == 0
+
+
+class TestStrategyVsLedgerInventory:
+    """Compare strategy vs engine ledger inventory for the first fills."""
+
+    def setup_method(self):
+        """Create fresh engine and strategy for each test."""
+        from aegismm.core.types import Order, OrderType
+
+        self.config = AdaptiveConfig(
+            base_spread_ticks=20,
+            vol_window=20,
+            max_position=100,
+            skew_coeff=2,
+        )
+        self.risk_engine = RiskEngine(RiskConfig(max_order_qty=50))
+        self.gate = RiskGate(self.risk_engine)
+        self.strategy_ledger = FIFOLedger(starting_cash_ticks=TEST_CASH)
+        self.strategy = AdaptiveStrategy(self.config, self.gate, self.strategy_ledger)
+
+        self.engine = ExchangeEngine(symbol=TEST_SYMBOL, fees=NO_FEES)
+        self.engine.register_participant("adaptive_mm", TEST_CASH)
+        self.engine.register_participant("flow", TEST_CASH)
+
+        # Place resting MM quotes
+        for side, px, oid in (
+            (Side.BUY, 98, "mmbid"),
+            (Side.SELL, 102, "mmask"),
+            (Side.BUY, 96, "mmbid2"),
+            (Side.SELL, 104, "mmask2"),
+            (Side.BUY, 94, "mmbid3"),
+            (Side.SELL, 106, "mmask3"),
+            (Side.BUY, 92, "mmbid4"),
+            (Side.SELL, 108, "mmask4"),
+            (Side.BUY, 90, "mmbid5"),
+            (Side.SELL, 110, "mmask5"),
+        ):
+            self.engine.submit_order(
+                Order(
+                    client_order_id=oid,
+                    strategy_id="adaptive_mm",
+                    symbol=TEST_SYMBOL,
+                    side=side,
+                    order_type=OrderType.LIMIT,
+                    price_ticks=px,
+                    quantity=10,
+                    created_at=0,
+                )
+            )
+
+    def test_first_10_fills_strategy_vs_engine_inventory(self):
+        """Show the first 10 fills' strategy vs engine inventory side by side.
+
+        In production the runner delivers fills via a monotonic cursor,
+        but this test demonstrates the mapping works at the unit level.
+        """
+        from aegismm.core.types import Order, OrderType, TimeInForce
+
+        # Place resting MM quotes at 98 (bid) and 102 (ask)
+        self.engine.submit_order(
+            Order(
+                client_order_id="bid0",
+                strategy_id="adaptive_mm",
+                symbol=TEST_SYMBOL,
+                side=Side.BUY,
+                order_type=OrderType.LIMIT,
+                price_ticks=98,
+                quantity=10,
+                created_at=0,
+            )
+        )
+        self.engine.submit_order(
+            Order(
+                client_order_id="ask0",
+                strategy_id="adaptive_mm",
+                symbol=TEST_SYMBOL,
+                side=Side.SELL,
+                order_type=OrderType.LIMIT,
+                price_ticks=102,
+                quantity=10,
+                created_at=0,
+            )
+        )
+
+        # Execute 10 taker orders that hit the MM quotes (alternating bid/ask)
+        # Prices: 100 (mid), varying quantities
+        fill_data = [
+            (Side.SELL, 100, 10),  # hit bid: MM buys 10 @98
+            (Side.BUY, 100, 10),   # hit ask: MM sells 10 @102
+            (Side.SELL, 99, 5),    # hit bid: MM buys 5 @98
+            (Side.BUY, 101, 5),    # hit ask: MM sells 5 @102
+            (Side.SELL, 99, 3),    # hit bid: MM buys 3 @98
+            (Side.BUY, 101, 3),    # hit ask: MM sells 3 @102
+            (Side.SELL, 100, 7),   # hit bid: MM buys 7 @98
+            (Side.BUY, 100, 7),   # hit ask: MM sells 7 @102
+            (Side.SELL, 98, 4),    # hit bid: MM buys 4 @98
+            (Side.BUY, 102, 4),   # hit ask: MM sells 4 @102
+        ]
+
+        print("\nFirst 10 fills: strategy vs engine inventory (net position ticks)")
+        print(f"{'fill':<8} {'side':<6} {'qty':>4} {'strat_pos':>10} {'eng_pos':>8}")
+        print("-" * 40)
+
+        cursor = 0
+        for i, (taker_side, _taker_px, qty) in enumerate(fill_data):
+            taker_order = Order(
+                client_order_id=f"taker{i}",
+                strategy_id="flow",
+                symbol=TEST_SYMBOL,
+                side=taker_side,
+                order_type=OrderType.MARKET,
+                price_ticks=None,
+                quantity=qty,
+                created_at=i,
+                time_in_force=TimeInForce.IOC,
+            )
+            self.engine.submit_order(taker_order)
+
+            # Deliver maker fills to strategy ledger
+            for mf in self.engine.maker_fills[cursor:]:
+                self.strategy.on_fill(mf)
+            cursor = len(self.engine.maker_fills)
+
+            strat_pos = self.strategy_ledger.position(TEST_SYMBOL).net
+            eng_pos = self.engine.ledger("adaptive_mm").position(TEST_SYMBOL).net
+            print(f"f{i:<7} {taker_side.name:<6} {qty:>4} {strat_pos:>10} {eng_pos:>8}")
+            assert strat_pos == eng_pos  # inventory must stay in sync
+
+        # After 10 fills: 10+5+3+7+4 = 29 bought, 10+5+3+7+4 = 29 sold => flat
+        assert self.strategy_ledger.position(TEST_SYMBOL).net == 0
+        assert self.engine.ledger("adaptive_mm").position(TEST_SYMBOL).net == 0

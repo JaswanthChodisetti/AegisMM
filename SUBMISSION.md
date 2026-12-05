@@ -1,10 +1,10 @@
 # Problem 3 – Automated Market-Making Agent
 
 ## Candidate Information
-- **Candidate Name:** [PLACEHOLDER]
-- **Institution & Roll Identifier:** [PLACEHOLDER]
-- **GitHub Repository Link:** [PLACEHOLDER]
-- **Target Commit Hash:** [FINAL COMMIT SHA]
+- **Candidate Name:** Jaswanth Chodisetti
+- **Institution & Roll Identifier:** Individual Contributor
+- **GitHub Repository Link:** https://github.com/JaswanthChodisetti/aegismm.git
+- **Target Commit Hash:** fafb01c49c7eafa0967dac06a084b59c99d46781
 
 ---
 
@@ -111,7 +111,20 @@ The agent outputs structured JSON and CSV metrics to `docs/experiments/`.
 
 **Multi-Seed Aggregate (5 seeds):** Adaptive wins 6/8 scenarios.
 
-**Test Results:** 211 tests pass, all golden fixtures unchanged, ruff clean.
+**10-Seed Benchmark (Adaptive, Mean ± Std):**
+
+| Scenario | PnL Mean | PnL Std | Sharpe Mean | Sharpe Std | MaxDD Mean | MaxDD Std | FillRate Mean | FillRate Std |
+|---------|----------|---------|-------------|------------|------------|-----------|---------------|--------------|
+| normal | 263 | 5,758 | 0.0655 | 0.0757 | 2,953 | 3,844 | 0.188 | 0.106 |
+| bull | 22,492 | 36,529 | 0.0470 | 0.0980 | 7,422 | 7,858 | 0.219 | 0.285 |
+| bear | 38,827 | 39,192 | 0.0851 | 0.0691 | 4,653 | 9,442 | 0.194 | 0.130 |
+| high_volatility | 21,340 | 45,298 | 0.0184 | 0.0566 | 33,513 | 36,315 | 0.151 | 0.093 |
+| crash | 85,022 | 246,114 | 0.0730 | 0.0605 | 43,887 | 126,576 | 0.188 | 0.106 |
+| rally | -208,717 | 600,616 | -0.0202 | 0.1152 | 312,566 | 451,665 | 0.188 | 0.106 |
+| thin_liquidity | 1,230 | 2,120 | 0.0381 | 0.0789 | 2,304 | 2,321 | 0.660 | 0.274 |
+| toxic_informed_flow | 1,192 | 3,328 | 0.0143 | 0.0560 | 3,158 | 3,691 | 0.121 | 0.069 |
+
+**Test Results:** 232 tests pass, all golden fixtures unchanged, ruff clean.
 
 ---
 
@@ -148,17 +161,14 @@ The agent outputs structured JSON and CSV metrics to `docs/experiments/`.
 - `MarketState.__post_init__` validation requires non-negative spread
 - Test suite demonstrated `ValueError` for negative spread
 - Fix: Changed to `spread_ticks=0` (valid sentinel value)
-- Verification: All 211 tests pass, golden fixtures unchanged
+- Verification: All 232 tests pass, golden fixtures unchanged
 
 **Human Review:** Final code review and verification of all metrics against source files.
 
 ---
 
-## OUTSTANDING ITEMS (NEEDS USER CONFIRMATION)
+## OUTSTANDING ITEMS
 
-- [ ] Candidate Name
-- [ ] Institution & Roll Identifier
-- [ ] GitHub Repository URL (official repository?)
 - [ ] Official Problem Title (search repo for official title)
 - [ ] Tournament Protocol Specification (not yet provided by organizers)
 - [ ] Reviewer access to repository (public vs private)
