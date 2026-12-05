@@ -30,7 +30,9 @@ check: test ruff
 sample:
 	$(PY) scripts/demo.py
 
-run: sample
+run:
+	docker build -t aegismm .
+	docker run --rm aegismm python scripts/demo.py
 
 # Programmatic interface: run all 8 scenarios, return a metrics dict (no output)
 compare:
