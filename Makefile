@@ -1,4 +1,4 @@
-.PHONY: venv install test unit invariants regression ruff check clean
+.PHONY: venv install test unit invariants regression ruff check clean run sample docker-build docker-run
 
 VENV := .venv
 PY   := $(VENV)/bin/python
@@ -26,6 +26,17 @@ ruff:
 	$(VENV)/bin/ruff check src tests
 
 check: test ruff
+
+sample:
+	$(PY) -c "from aegismm.backtest.runner import compare_strategies; compare_strategies()"
+
+run: sample
+
+docker-build:
+	docker build -t aegismm:latest .
+
+docker-run:
+	docker run --rm aegismm:latest
 
 clean:
 	rm -rf .pytest_cache .ruff_cache

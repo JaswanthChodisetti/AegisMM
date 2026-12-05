@@ -124,3 +124,22 @@ passes through a `RiskCheck` before reaching an `Exchange`.
 Pinned minimal set: `pytest==9.2.0`, `hypothesis==6.170.28`,
 `ruff==0.17.6`. No runtime dependencies — the package is pure Python
 standard library.
+
+---
+
+## T4 — Validation & Submission (2026-12-05)
+
+### AI-assisted code initially used spread_ticks=-1 for an empty-book case
+
+**Original Issue:** In `src/aegismm/strategies/adaptive.py`, the
+`market_state_from_book()` function was proposed to return `spread_ticks=-1`
+when the order book is empty (no bids or asks).
+
+**Discovery:** Test suite revealed `MarketState.__post_init__` validation
+(`_require_nonneg_int`) rejects negative spread values, causing `ValueError`:
+`"spread_ticks must be a non-negative integer, got -1"`.
+
+**Fix:** Changed to `spread_ticks=0` — a valid non-negative sentinel value
+that passes validation and signals "no market condition".
+
+**Verification:** All 211 tests pass; golden fixture hashes remain stable.

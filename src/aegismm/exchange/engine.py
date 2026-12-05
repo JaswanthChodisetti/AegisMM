@@ -197,7 +197,7 @@ class ExchangeEngine:
         last = book.last_price or 0
         if bid is not None and ask is not None:
             mid = (bid + ask) // 2
-            spread = ask - bid
+            spread = max(0, ask - bid)
         else:
             mid = last
             spread = 0

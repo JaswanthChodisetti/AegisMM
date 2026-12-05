@@ -1,74 +1,175 @@
-# AegisMM
+# AegisMM — Adversarial Market-Making System
 
-Adversarial market-making agent for the Yubi Engineering Challenge,
-Problem 3.
+**ONE-COMMAND RUN:** `python -c "from aegismm.backtest.runner import compare_strategies; compare_strategies()"` (≈0.7s warm, ≈30s cold first run after fresh install)
 
-This repository builds, validates and backtests a strategy that posts
-orders into a live exchange under adversarial (quote-stripping)
-participants. The design goal is a robust, explainable maker: small
-edges, fast risk gating, tight inventory control, and deterministic,
-auditable accounting.
+AegisMM is an inventory-aware, risk-gated quantitative market-making engine designed for execution under adverse selection and volatile market conditions.
 
-## Layout (src-based)
+Built for integer-only arithmetic, complete determinism, zero floating-point drift, and strict FIFO lot accounting.
+
+---
+
+## 🏛️ System Architecture
 
 ```
-src/aegismm/
-  core/       # Frozen value types, order lifecycle, FIFO ledger, protocols
-  exchange/   # Exchange simulator (independent of the tournament adapter)
-  strategy/   # Market-making strategies
-  risk/       # Risk validation layer (sits between strategy and execution)
-  portfolio/  # Portfolio construction and sizing
-  backtest/   # Replay and evaluation harness
-  adapters/   # Environment adapters (tournament bridge, no invented protocol)
-tests/
-  unit/       # Fast deterministic tests
-  invariants/ # Property-based tests (Hypothesis)
-  regression/ # Locked-down behavioural tests
-configs/      # Versioned strategy/risk configurations
-results/      # Generated backtest outputs (gitignored)
-reports/       # Generated evaluation reports (gitignored)
+                  ┌───────────────────────────────┐
+                  │    BookSnapshot / MarketData  │
+                  └──────────────┬────────────────┘
+                                 │
+                                 ▼
+                  ┌───────────────────────────────┐
+                  │    Market-Making Strategy     │
+                  │ (FixedSpread / AdaptiveMM)    │
+                  └──────────────┬────────────────┘
+                                 │ Order / Cancel Decisions
+                                 ▼
+                  ┌───────────────────────────────┐
+                  │       Risk Engine (T2)        │
+                  │   (Limits / Kill Switch)      │
+                  └──────────────┬────────────────┘
+                                 │ Approved Orders
+                                 ▼
+                  ┌───────────────────────────────┐
+                  │    Exchange Engine (T1 LOB)   │
+                  │ (Price-Time / FIFO Ledger)    │
+                  └───────────────────────────────┘
 ```
 
-## Core conventions
+The system is structured in modular tiers:
+* **T0 — Core Types & Ledger:** Immutable value objects, explicit order state machine (`lifecycle.py`), and exact FIFO lot accounting (`ledger.py`).
+* **T1 — Exchange Simulator:** Price-time priority matching engine (`engine.py`, `book.py`) with fee/rebate schedule, self-trade prevention (STP), and event logging.
+* **T2 — Risk Engine:** Pre-trade validation layer enforcing max position, order size, gross exposure, and latched kill switch.
+* **T3 — Adaptive Strategy:** Inventory-skewed, volatility-adjusted market maker with toxicity awareness.
+* **T4 — Backtesting Harness:** Deterministic simulation engine across 8 scenarios, 5 seeds, and 3 fee structures.
 
-* **Integer ticks.** Prices cross module boundaries as integers in the
-  exchange's tick size. No floating point in exchange-facing values.
-* **Integer quantities.** Base-asset units; no lot-size fractions.
-* **Deterministic timestamps.** Integer exchange-clock values; wall
-  clock never enters exchange-facing data.
-* **Frozen data structures.** Every core type is a frozen dataclass.
-* **Order lifecycle.** `NEW -> ACTIVE -> PARTIAL -> FILLED |
-  CANCELED | REJECTED`; illegal transitions and overfills are
-  rejected (see `aegismm.core.lifecycle`).
-* **FIFO ledger.** Cash, inventory, fee and PnL accounting with
-  duplicate-fill protection and reconciliation after every execution
-  (see `aegismm.core.ledger`).
+---
 
-## Architecture rules
+## 🚀 Quick Start & Environment Setup
 
-1. Strategies never access exchange internals; they consume market
-   data objects and emit order intents.
-2. Risk validation sits between the strategy and execution. Every
-   order passes through the risk layer before it may reach the
-   exchange.
-3. The exchange simulator and the tournament adapter are fully
-   independent modules.
-4. No speculative tournament protocol: the adapter is written only
-   against the tournament's documented interface.
-5. No fabricated performance claims anywhere in this repository.
+### Prerequisites
+* Python >= 3.11
+* standard `venv`
 
-## Getting started
+### Installation
 
 ```bash
-make venv        # creates .venv
-make install     # installs aegismm and pinned dev dependencies
-make test        # runs the full test suite
-make ruff        # formatting / static checks
+# From repository root
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
 ```
 
-## Status
+### Quick Evaluation
 
-Milestones are tracked in [TRACKER.md](TRACKER.md). T0 (project
-foundation) is complete: the core types, lifecycle, ledger and
-protocols are implemented and tested. Later milestones: T1 exchange
-simulator, T2 first strategy, T3 risk engine, T4 backtest harness.
+```bash
+# Run sample evaluation (comparing Fixed vs Adaptive strategies)
+python -c "from aegismm.backtest.runner import compare_strategies; compare_strategies()"
+```
+
+---
+
+## 🧪 Running Tests & Audits
+
+### 1. Run Complete Test Suite (211 Tests)
+Runs all unit tests, property-based invariant tests (Hypothesis), T1 golden scenarios, and regression tests:
+
+```bash
+pytest
+```
+
+Output: `211 passed in ~4.8s`
+
+### 2. Run Specific Test Suites
+
+```bash
+# Unit tests (T0 - T4)
+pytest tests/unit/
+
+# Property-based invariants (Hypothesis)
+pytest tests/invariants/
+
+# Golden scenario regression tests (T1 8 scenarios)
+pytest tests/golden/
+
+# Regression tests
+pytest tests/regression/
+```
+
+### 3. Run Code Quality & Linting
+
+```bash
+ruff check src/ tests/
+```
+
+---
+
+## 📊 Running Backtest Experiments
+
+Execute the full multi-scenario, multi-seed experiment suite:
+
+```bash
+python scripts/run_experiments.py
+```
+
+This runs:
+* 8 Market Scenarios: `normal`, `bull`, `bear`, `high_volatility`, `crash`, `rally`, `thin_liquidity`, `toxic_informed_flow`
+* 5 Random Seeds: `42`, `123`, `456`, `789`, `101112`
+* 3 Fee Modes: `no_fees`, `standard_fees` (Maker: -1 bps, Taker: 5 bps), `high_fees` (Taker: 10 bps)
+
+Outputs generated in `docs/experiments/`:
+* `experiment_results.json`: Full nested execution records
+* `experiment_results.csv`: Tabular metric outputs for analysis
+* `EXPERIMENT_SUMMARY.md`: Human-readable performance comparison report
+
+---
+
+## 📈 Experiment Summary & Key Insights
+
+### Seed 42, No-Fees Results
+
+| Scenario | Fixed Net PnL | Adaptive Net PnL | Fixed Max DD | Adaptive Max DD | Winner |
+|:---|---:|---:|---:|---:|:---:|
+| `normal` | -16,387 | -2,771 | 20,868 | 6,486 | Adaptive |
+| `bull` | +279,613 | +66,449 | 1,628 | 116,643 | Fixed |
+| `bear` | -312,387 | -63,377 | 314,722 | 97,819 | Adaptive |
+| `high_volatility` | -192,202 | -44,822 | 457,950 | 67,166 | Adaptive |
+| `crash` | -1,478,405 | -364,500 | 1,481,480 | 369,646 | Adaptive (**75% loss reduction**) |
+| `rally` | +3,580,013 | +1,250,661 | 11,544 | 1,385,791 | Fixed |
+| `thin_liquidity` | -3,155 | -705 | 5,076 | 564 | Adaptive |
+| `toxic_informed_flow` | -54,258 | -8,908 | 57,876 | 19,981 | Adaptive |
+
+**Note:** "Winner" means higher net P&L. In negative P&L scenarios (bear, crash), higher net P&L means smaller losses.
+
+### Multi-Seed Aggregate (5 seeds each: 42, 123, 456, 789, 101112)
+
+| Scenario | Fixed Wins | Adaptive Wins | Winner |
+|:---|---:|---:|:---:|
+| `normal` | 2/5 | 3/5 | Adaptive |
+| `bull` | 5/5 | 0/5 | Fixed |
+| `bear` | 0/5 | 5/5 | Adaptive |
+| `crash` | 0/5 | 5/5 | Adaptive |
+| `high_volatility` | 1/5 | 4/5 | Adaptive |
+| `rally` | 5/5 | 0/5 | Fixed |
+| `thin_liquidity` | 2/5 | 3/5 | Adaptive |
+| `toxic_informed_flow` | 2/5 | 3/5 | Adaptive |
+
+**AdaptiveStrategy wins 6/8 scenarios overall**, demonstrating superior risk management in volatile/downside markets.
+
+### Key Takeaways
+1. **Volatile / Adverse Markets:** AdaptiveStrategy excels in crash, bear, high_volatility, and toxic_informed_flow scenarios, reducing max drawdowns and losses through dynamic inventory shading and spread widening.
+2. **Strong Trend Markets:** FixedSpreadStrategy captures higher profits in bull/rally scenarios by passively following trends. AdaptiveStrategy sacrifices trend profits to avoid toxic inventory accumulation.
+
+---
+
+## 🔒 Tournament Adapter Policy
+
+Per instructions, no speculative or invented tournament interfaces, RPC protocols, or scoring wrappers are included. The engine exposes clean Python protocols (`aegismm.core.protocols`) so that an official tournament adapter can be plugged in directly once the exact specification is published.
+
+---
+
+## 📁 Key Documentation Files
+
+* `docs/ARCHITECTURE.md`: Technical architecture and system design details.
+* `docs/T1_NOTES.md`: Exchange simulator specification & state hashing notes.
+* `docs/T2_NOTES.md`: Risk engine design & validation invariants.
+* `docs/experiments/EXPERIMENT_SUMMARY.md`: Full experimental analysis.
+* `docs/KNOWN_LIMITATIONS.md`: Known system boundaries and future extension points.
