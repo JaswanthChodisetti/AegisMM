@@ -1,6 +1,9 @@
 # AegisMM Requirements (pinned)
 # Generated for T4 submission
 
+# Build dependencies (exact versions)
+setuptools==84.2.1
+
 # Development dependencies (exact versions)
 pytest==9.2.0
 hypothesis==6.170.28
