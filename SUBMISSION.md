@@ -6,7 +6,6 @@
 
 **GitHub Repository Link:** https://github.com/JaswanthChodisetti/aegismm.git
 
-**Target Commit Hash:** `[PLACEHOLDER: final frozen SHA]`
 
 ## 1. Problem Definition
 
